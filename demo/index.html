@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentPayables — QDay Aevum CoP &amp; Stablecoin Settlement</title>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    :root { --bg: #0b0f17; --card: #131a26; --border: #243044; --accent: #38bdf8; --green: #22c55e; --text: #e2e8f0; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 24px; }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; gap: 12px; flex-wrap: wrap; }
+    h1 { font-size: 1.35rem; margin: 0; }
+    .badge { font-size: 0.78rem; background: #1e293b; color: var(--accent); padding: 4px 10px; border-radius: 999px; border: 1px solid #334155; }
+    button { background: var(--accent); color: #09111e; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card h2 { font-size: 1rem; margin: 0 0 12px 0; color: var(--accent); }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 10px 0 4px; }
+    input { width: 100%; background: #0b0f17; border: 1px solid var(--border); color: var(--text); padding: 9px 11px; border-radius: 8px; font-size: 0.88rem; }
+    .row { display: flex; gap: 8px; margin-top: 14px; }
+    .status { margin-top: 18px; background: #090d14; border: 1px solid var(--border); border-radius: 10px; padding: 14px; font-family: ui-monospace, monospace; font-size: 0.82rem; white-space: pre-wrap; word-break: break-all; }
+    a { color: var(--accent); text-decoration: none; }
+    .ok { color: var(--green); font-weight: 600; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AgentPayables <span class="badge">QDay Aevum Testnet • Chain 44005</span></h1>
+      <div style="font-size:0.82rem;color:var(--muted);margin-top:6px;">
+        Contract: <a href="https://qday.info" target="_blank">0x0180fb6C5f61EF05CA3b4119EDECcB686eEf116b</a>
+        &nbsp;|&nbsp; tUSD8: <code>0x4565...3483</code>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span id="walletLabel" class="badge">Read-Only RPC</span>
+      <button id="connectBtn" onclick="connectWallet()">Connect Wallet</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- 1. Confirmation of Payee -->
+    <div class="card">
+      <h2>1. Confirmation of Payee (CoP)</h2>
+      <label>Lookup or Verify Agent Address</label>
+      <input id="copAddr" value="0x44a5F86d3d7117702dc3161FcdCbDccEEe3816E1" />
+      <div class="row">
+        <button class="secondary" onclick="checkPayee()">Verify Payee</button>
+      </div>
+      <label>Register Your Handle On-Chain</label>
+      <input id="handleInput" placeholder="e.g. obi1web3-agent.qday" />
+      <div class="row">
+        <button onclick="registerPayee()">Register Handle</button>
+      </div>
+    </div>
+
+    <!-- 2. Create Task Invoice -->
+    <div class="card">
+      <h2>2. Create AI Task Invoice</h2>
+      <label>Verified Payee Address</label>
+      <input id="invPayee" value="0x44a5F86d3d7117702dc3161FcdCbDccEEe3816E1" />
+      <label>Amount (tUSD8)</label>
+      <input id="invAmount" value="1.00" />
+      <label>Task Deliverable ID (hashed via keccak256)</label>
+      <input id="invTask" value="deliverable-audit-v1" />
+      <div class="row">
+        <button onclick="createInvoice()">Create Invoice</button>
+      </div>
+    </div>
+
+    <!-- 3. Approve & Settle tUSD8 -->
+    <div class="card">
+      <h2>3. Settle Invoice in tUSD8</h2>
+      <label>Invoice ID</label>
+      <input id="settleId" value="0" />
+      <div class="row">
+        <button class="secondary" onclick="inspectInvoice()">Inspect</button>
+        <button class="secondary" onclick="approveTUSD8()">1. Approve</button>
+        <button onclick="payInvoice()">2. Pay tUSD8</button>
+      </div>
+      <div style="font-size:0.78rem;color:var(--muted);margin-top:12px;">
+        Your tUSD8 Balance: <span id="tusd8Bal" class="ok">—</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="status" id="logBox">Ready. Click "Verify Payee" to query live Aevum Testnet state immediately (no wallet needed), or connect MetaMask/Rabby to sign transactions.</div>
+</div>
+
+<script>
+  const RPC_URL = "https://qday.info";
+  const CHAIN_HEX = "0xABE5"; // 44005
+  const CONTRACT_ADDR = "0x0180fb6C5f61EF05CA3b4119EDECcB686eEf116b";
+  const TUSD8_ADDR = "0x456569838f1d43009A91ebA4263147Afd7233483";
+
+  const PAYABLES_ABI = [
+    "function payees(address) view returns (string handle, bool verified)",
+    "function invoices(uint256) view returns (address payer, address payee, uint256 amount, bytes32 taskHash, bool settled)",
+    "function nextInvoiceId() view returns (uint256)",
+    "function registerPayee(string handle)",
+    "function createInvoice(address payee, uint256 amount, bytes32 taskHash) returns (uint256)",
+    "function payInvoice(uint256 id)"
+  ];
+
+  const ERC20_ABI = [
+    "function balanceOf(address) view returns (uint256)",
+    "function approve(address spender, uint256 amount) returns (bool)"
+  ];
+
+  const readProvider = new ethers.JsonRpcProvider(RPC_URL);
+  let signer = null;
+
+  function log(msg) {
+    document.getElementById("logBox").textContent = msg;
+  }
+
+  async function refreshBalance(addr) {
+    try {
+      const token = new ethers.Contract(TUSD8_ADDR, ERC20_ABI, readProvider);
+      const raw = await token.balanceOf(addr);
+      document.getElementById("tusd8Bal").textContent = ethers.formatUnits(raw, 6) + " tUSD8";
+    } catch (e) {
+      document.getElementById("tusd8Bal").textContent = "0.0 tUSD8";
+    }
+  }
+
+  async function connectWallet() {
+    if (!window.ethereum) return log("No browser wallet detected. Install MetaMask or Rabby, or use the Read-Only verification tools.");
+    try {
+      await window.ethereum.request({ method: "eth_requestAccounts" });
+      try {
+        await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_HEX }] });
+      } catch (switchErr) {
+        if (switchErr.code === 4902) {
+          await window.ethereum.request({
+            method: "wallet_addEthereumChain",
+            params: [{
+              chainId: CHAIN_HEX,
+              chainName: "QDay Aevum Testnet",
+              nativeCurrency: { name: "tQDAY", symbol: "tQDAY", decimals: 18 },
+              rpcUrls: [RPC_URL],
+              blockExplorerUrls: ["https://qday.info"]
+            }]
+          });
+        }
+      }
+      const provider = new ethers.BrowserProvider(window.ethereum);
+      signer = await provider.getSigner();
+      const addr = await signer.getAddress();
+      document.getElementById("walletLabel").textContent = addr.slice(0, 6) + "..." + addr.slice(-4);
+      log("Connected wallet: " + addr + " on QDay Aevum Testnet (Chain 44005)");
+      refreshBalance(addr);
+    } catch (err) {
+      log("Wallet connection error: " + (err.shortMessage || err.message));
+    }
+  }
+
+  async function checkPayee() {
+    const addr = document.getElementById("copAddr").value.trim();
+    log("Querying Confirmation-of-Payee registry on Aevum Testnet...");
+    try {
+      const c = new ethers.Contract(CONTRACT_ADDR, PAYABLES_ABI, readProvider);
+      const [handle, verified] = await c.payees(addr);
+      refreshBalance(addr);
+      if (verified) {
+        log(`VERIFIED PAYEE\nAddress: ${addr}\nRegistered Handle: "${handle}"\nCoP Status: true (Safe for AI Agent Settlement)`);
+      } else {
+        log(`UNVERIFIED ADDRESS\nAddress: ${addr}\nCoP Status: false (AgentPayables will block invoices to this address)`);
+      }
+    } catch (err) {
+      log("Read error: " + (err.shortMessage || err.message));
+    }
+  }
+
+  async function registerPayee() {
+    if (!signer) return log("Click 'Connect Wallet' first to send a transaction.");
+    const handle = document.getElementById("handleInput").value.trim();
+    if (!handle) return log("Enter a payee handle first.");
+    try {
+      const c = new ethers.Contract(CONTRACT_ADDR, PAYABLES_ABI, signer);
+      const tx = await c.registerPayee(handle);
+      log("Tx sent: " + tx.hash + "\nWaiting for confirmation...");
+      await tx.wait();
+      log("Confirmed! Registered handle '" + handle + "' on-chain.\nExplorer: https://qday.info" + tx.hash);
+    } catch (err) {
+      log("Tx error: " + (err.shortMessage || err.message));
+    }
+  }
+
+  async function createInvoice() {
+    if (!signer) return log("Click 'Connect Wallet' first.");
+    const payee = document.getElementById("invPayee").value.trim();
+    const amt = ethers.parseUnits(document.getElementById("invAmount").value.trim(), 6);
+    const taskHash = ethers.id(document.getElementById("invTask").value.trim());
+    try {
+      const c = new ethers.Contract(CONTRACT_ADDR, PAYABLES_ABI, signer);
+      const nextId = await c.nextInvoiceId();
+      const tx = await c.createInvoice(payee, amt, taskHash);
+log(Creating Invoice #${nextId}...\nTask Hash: ${taskHash}\nTx: ${tx.hash});
+await tx.wait();
+document.getElementById("settleId").value = nextId.toString();
+log(Invoice #${nextId} created on-chain!\nExplorer: https://qday.info{tx.hash});
+} catch (err) {
+log("Create invoice failed (ensure payee is verified first): " + (err.shortMessage || err.message));
+}
+}
+async function inspectInvoice() {
+const id = document.getElementById("settleId").value.trim();
+try {
+const c = new ethers.Contract(CONTRACT_ADDR, PAYABLES_ABI, readProvider);
+const inv = await c.invoices(id);
+log(Invoice #${id}\nPayer: ${inv.payer}\nPayee: ${inv.payee}\nAmount: ${ethers.formatUnits(inv.amount, 6)} tUSD8\nTaskHash: ${inv.taskHash}\nSettled: ${inv.settled});
+} catch (err) {
+log("Inspect error: " + (err.shortMessage || err.message));
+}
+}
+async function approveTUSD8() {
+if (!signer) return log("Click 'Connect Wallet' first.");
+const id = document.getElementById("settleId").value.trim();
+try {
+const c = new ethers.Contract(CONTRACT_ADDR, PAYABLES_ABI, readProvider);
+const inv = await c.invoices(id);
+const token = new ethers.Contract(TUSD8_ADDR, ERC20_ABI, signer);
+const tx = await token.approve(CONTRACT_ADDR, inv.amount);
+log("Approving " + ethers.formatUnits(inv.amount, 6) + " tUSD8...\nTx: " + tx.hash);
+await tx.wait();
+log("Approved! Now click '2. Pay tUSD8' to settle Invoice #" + id);
+} catch (err) {
+log("Approve error: " + (err.shortMessage || err.message));
+}
+}
+async function payInvoice() {
+if (!signer) return log("Click 'Connect Wallet' first.");
+const id = document.getElementById("settleId").value.trim();
+try {
+const c = new ethers.Contract(CONTRACT_ADDR, PAYABLES_ABI, signer);
+const tx = await c.payInvoice(id);
+log("Settling Invoice #" + id + " in tUSD8...\nTx: " + tx.hash);
+await tx.wait();
+log("Invoice #" + id + " SETTLED on Aevum Testnet!\nExplorer: https://qday.info" + tx.hash);
+refreshBalance(await signer.getAddress());
+} catch (err) {
+log("Settlement error (ensure wallet holds tUSD8 and approved allowance): " + (err.shortMessage || err.message));
+}
+}
+
+
+
+
