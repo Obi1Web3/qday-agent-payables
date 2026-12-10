@@ -1,3 +1,8 @@
+<div align="center">
+
+<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=22&duration=2800&pause=700&color=39FF14&center=true&vCenter=true&width=700&lines=root%40obi1web3%3A~%24+cd+qday-aevum-payables;Loading+payables+logic;Validating+flows;Settlement+ready." alt="QDay Aevum Payables" />
+
+</div>
 # AgentPayables — Confirmation-of-Payee & Escrowed Invoice Settlement for AI Agents
 
 Built for **Aevum Builder Challenge #1 (QDay)** — *Native AI Assistants / Invoice Payments / Confirmation of Payee* track.
