@@ -7,7 +7,7 @@
 </div>
 
 ```console
-obiwan@obi1web3:~$ git clone [https://github.com/Obi1Web3/qday-aevum-payables.git](https://github.com/Obi1Web3/qday-aevum-payables.git)
+obiwan@obi1web3:~$ git clone https://github.com/Obi1Web3/qday-aevum-payables.git
 Cloning into 'qday-aevum-payables'...
 remote: Enumerating objects: done.
 Receiving objects: 100% (128/128), done.
